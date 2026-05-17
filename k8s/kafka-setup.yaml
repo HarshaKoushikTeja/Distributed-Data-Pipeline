@@ -1,0 +1,83 @@
+# Kafka Service (already provided) + Kafka Deployment.
+# The Service exposes TWO ports:
+#   - 9092  : external listener, used by clients on the host via port-forward
+#   - 29092 : internal listener, used by pods inside the cluster (kafka-connect)
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-service
+spec:
+  selector:
+    app: kafka
+  ports:
+  - name: external
+    protocol: TCP
+    port: 9092
+    targetPort: 9092
+  - name: internal
+    protocol: TCP
+    port: 29092
+    targetPort: 29092
+---
+# Kafka broker Deployment.
+#
+# Why two advertised listeners?
+#   External clients (data_producer.py, tester.py) reach Kafka through
+#   `kubectl port-forward svc/kafka-service 9092:9092`, which from their
+#   perspective is `localhost:9092`. They need the broker to advertise
+#   itself as `localhost:9092` so post-handshake traffic also lands there.
+#
+#   In-cluster clients (kafka-connect pod) cannot reach `localhost`; they
+#   must use the cluster DNS name `kafka-service:29092`.
+#
+# So we expose two listeners (PLAINTEXT and PLAINTEXT_INTERNAL) bound to
+# different container ports, advertise the right address for each, and map
+# both names to the plaintext security protocol.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-deployment
+  labels:
+    app: kafka
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka
+  template:
+    metadata:
+      labels:
+        app: kafka
+    spec:
+      containers:
+        - name: kafka
+          image: confluentinc/cp-kafka:7.3.3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 9092   # external listener
+            - containerPort: 29092  # internal listener
+          env:
+            - name: KAFKA_BROKER_ID
+              value: "1"
+            - name: KAFKA_ZOOKEEPER_CONNECT
+              value: "zookeeper-service:2181"
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT"
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: "PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka-service:29092"
+            - name: KAFKA_LISTENERS
+              value: "PLAINTEXT://0.0.0.0:9092,PLAINTEXT_INTERNAL://0.0.0.0:29092"
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: "PLAINTEXT_INTERNAL"
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_AUTO_CREATE_TOPICS_ENABLE
+              value: "true"
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "1"
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"
+          resources:
+            limits:
+              memory: "2000Mi"
+              cpu: "1500m"

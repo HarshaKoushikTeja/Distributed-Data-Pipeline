@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-neo4j-connector
+  labels:
+    app: kafka-neo4j-connector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kafka-neo4j-connector
+  template:
+    metadata:
+      labels:
+        app: kafka-neo4j-connector
+    spec:
+      containers:
+        - name: kafka-connect
+          image: veedata/kafka-neo4j-connect
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8083
+          env:
+            - name: CONNECTOR_JSON
+              value: |
+                {
+                  "name": "Neo4jSinkConnectorJSONString",
+                  "config": {
+                    "connector.class": "streams.kafka.connect.sink.Neo4jSinkConnector",
+                    "topics": "nyc_taxicab_data",
+                    "tasks.max": "1",
+                    "neo4j.server.uri": "neo4j://my-neo4j-release:7687",
+                    "neo4j.authentication.type": "BASIC",
+                    "neo4j.authentication.basic.username": "neo4j",
+                    "neo4j.authentication.basic.password": "processingpipeline",
+                    "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+                    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+                    "value.converter.schemas.enable": "false",
+                    "neo4j.topic.cypher.nyc_taxicab_data": "MERGE (a:Location {name: value.PULocationID}) MERGE (b:Location {name: value.DOLocationID}) MERGE (a)-[r:TRIP]->(b) SET r.distance = value.trip_distance, r.fare = value.fare_amount"
+                  }
+                }

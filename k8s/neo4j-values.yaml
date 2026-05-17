@@ -1,0 +1,55 @@
+# Helm values for the official `neo4j/neo4j` chart in STANDALONE mode.
+#
+# The pod label `app: neo4j-standalone` (which `neo4j-service.yaml`
+# selects on) is applied via `kubectl label` in step3.sh as a
+# post-install step, because the exact key for adding pod labels
+# differs across chart versions and the most reliable approach is
+# to do it explicitly with kubectl after the pod is up.
+
+neo4j:
+  # Release name. Must match what helm uses (`my-neo4j-release`).
+  name: "my-neo4j-release"
+
+  # Spec requirement: password must be `processingpipeline`.
+  password: "processingpipeline"
+
+  # Free Community edition is fine for standalone single-node use.
+  edition: "community"
+
+  # The chart insists you explicitly accept the license to proceed.
+  acceptLicenseAgreement: "yes"
+
+  # Standalone single-node deployment.
+  minimumClusterSize: 1
+
+  # Lower the chart's resource floor so it fits in a typical
+  # 4-CPU / 7 GB minikube instead of demanding production-grade
+  # CPU/memory budgets.
+  resources:
+    cpu: "0.5"
+    memory: "2Gi"
+
+# Neo4j configuration overrides - heap/pagecache sizes and the GDS
+# allowlist needed for PageRank / BFS to be callable from Cypher.
+config:
+  server.memory.pagecache.size: "512m"
+  server.memory.heap.initial_size: "512m"
+  server.memory.heap.max_size: "1G"
+  dbms.security.procedures.unrestricted: "gds.*,apoc.*"
+  dbms.security.procedures.allowlist: "gds.*,apoc.*"
+
+# Spec requirement: GDS plugin installed. APOC included for
+# general Cypher convenience.
+env:
+  NEO4J_PLUGINS: '["graph-data-science", "apoc"]'
+
+# Skip cluster-readiness lookups (unnecessary for standalone).
+disableLookups: true
+
+# Persistent storage for the database files.
+volumes:
+  data:
+    mode: "defaultStorageClass"
+    defaultStorageClass:
+      requests:
+        storage: "2Gi"
